@@ -22,7 +22,8 @@ from lab2.runner import euclid_table, run_lab2
 from lab3 import signature
 from lab3.runner import hash_table, run_lab3
 from lab4 import bpcs, cpt, imageio, lsb, samples, textsteg
-from lab4.runner import run_lab4
+from lab4.runner import run_lab4, run_lab5
+from lab6.runner import run_lab6
 
 LAB_COMMANDS = ("rsa", "sign", "verify")
 STEGO_COMMANDS = ("lsb", "bpcs", "cpt", "text", "sample")
@@ -153,10 +154,10 @@ def build_parser() -> argparse.ArgumentParser:
     sample_cmd.add_argument("-o", "--output", required=True, help="PNG or BMP file")
 
     demo_cmd = methods.add_parser("demo", help="run the examples from the lab manual")
-    demo_cmd.add_argument("lab", nargs="?", type=int, choices=(1, 2, 3, 4),
+    demo_cmd.add_argument("lab", nargs="?", type=int, choices=(1, 2, 3, 4, 5, 6),
                           help="lab number (default: all labs)")
     demo_cmd.add_argument("--figures", type=Path,
-                          help="lab 4: also save the report figures to this folder")
+                          help="labs 4 and 5: also save the report figures to this folder")
     gui_cmd = methods.add_parser("gui", help="graphical interface (tkinter)")
     gui_cmd.add_argument("lab", nargs="?", type=int, choices=(1, 2, 3, 4), default=1,
                          help="lab number (default: %(default)s)")
@@ -188,6 +189,10 @@ def main() -> None:
                 runner()
         if args.lab in (None, 4):
             run_lab4(args.figures)
+        if args.lab in (None, 5):
+            run_lab5(args.figures)
+        if args.lab in (None, 6):
+            run_lab6()
         return
 
     if args.method == "gui":

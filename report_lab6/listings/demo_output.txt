@@ -1,0 +1,42 @@
+=== Lab 6: obfuscation of the RSA signature program ===
+
+=== Behaviour is preserved ===
+
+Output of every variant (the manual's example):
+Keys: p = 17, q = 19, r = 323, e = 43, d = 67
+h(БГУИР) = 93, S = 206
+БГУИР: m' = 93, m = 93, VALID
+БРУИР: m' = 123, m = 93, INVALID
+  lexical      identical to original: yes
+  identifiers  identical to original: yes
+  flow         identical to original: yes
+  lab6         identical to original: yes
+
+  sign(Лебедевич): original=169, lexical=169, identifiers=169, flow=169, lab6=169
+
+All five programs agree: yes
+
+=== Control-flow flattening: dispatcher trace ===
+
+  fast_exp(base, 67, 323): 26 visits (HEAD=8, BIT=7, MUL=3, SQR=7, DONE=1); result = 206
+  fast_exp(base, 43, 323): 24 visits (HEAD=7, BIT=6, MUL=4, SQR=6, DONE=1); result = 93
+
+  d = 67 -> 3 one-bits of 7; verify e = 43 -> 4 one-bits of 6
+  predicted visits 3*bits + ones + 2: 3*7+3+2 = 26 and 3*6+4+2 = 24
+
+=== Static obfuscation metrics ===
+
+variant        LOC  comm  names   len  read  hex   CC  CCexp
+------------------------------------------------------------
+original        80    22     47   5.0  0.85    0   12      3
+lexical         40     0     47   5.0  0.85   21   12      3
+identifiers     69    11     35   3.1  0.23    0   12      3
+flow            89    22     53   4.8  0.85    5   18      9
+lab6            49     8     36   3.1  0.22   34   18      9
+
+Potency against the original:
+  lexical      names x1.0, readable 85%->85%, comments 22->0, CCexp 3->3
+  identifiers  names x0.6, readable 85%->23%, comments 22->11, CCexp 3->3
+  flow         names x1.0, readable 85%->85%, comments 22->22, CCexp 3->9
+  lab6         names x0.6, readable 85%->22%, comments 22->8, CCexp 3->9
+

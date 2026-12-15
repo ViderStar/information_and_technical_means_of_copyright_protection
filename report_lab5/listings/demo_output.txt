@@ -1,0 +1,126 @@
+=== Lab 5: BPCS steganography ===
+
+=== Block complexity by hand (8x8, max(B-W) = 2*8*7 = 112) ===
+
+block             k_row  k_col     k    alpha    m     beta
+W (white)             0      0     0    0.000    1   0.0156
+stripes               0     56    56    0.500    8   0.1250
+P (square)            8      8    16    0.143    2   0.0312
+WC (chessboard)      56     56   112    1.000   64   1.0000
+(k_row: black-white changes between horizontal neighbours, k_col: between vertical)
+
+=== BPCS steganography (section 7.4.2) ===
+
+W (white)  alpha = 0/112 = 0.000, beta = 1/64 = 0.015625
+B (black)  alpha = 0/112 = 0.000, beta = 1/64 = 0.015625
+WC         alpha = 112/112 = 1.000, beta = 64/64 = 1.000000
+BC         alpha = 112/112 = 1.000, beta = 64/64 = 1.000000
+matches the manual (figure 7.4)
+
+Conjugation P* = P xor BC:
+  00000000    10101010
+  00000000    01010101
+  00111100    10010110
+  00111100    01101001
+  00111100    10010110
+  00111100    01101001
+  00000000    10101010
+  00000000    01010101
+alpha(P) = 16/112 = 0.14, alpha(P*) = 96/112 = 0.86 = 1 - alpha(P); (P*)* = P: True
+
+Capacity of the 256x256 test photo, 4 lowest bit planes of R, G, B (12288 blocks 8x8):
+alpha0     noisy blocks        bytes    share
+0.20              12257        96519    49.1%
+0.25              12162        95771    48.7%
+0.30              11915        93826    47.7%
+0.35              11433        90030    45.8%
+0.40              10690        84179    42.8%
+0.45               8637        68012    34.6%
+0.50               5147        40528    20.6%
+
+alpha0 = 0.3: message of 104 bytes -> 14 blocks, 1 of them conjugated
+Extracted: Лебедевич Артем, лабораторная работа 4: стеганография, 2026
+Container filled completely: 93826 bytes (47.7% of the image),
+20 of 11915 blocks conjugated, PSNR 32.0 dB, extraction verified
+
+=== Conjugation of simple message blocks ===
+
+message              blocks   conjugated    extracted equal
+text, 200 letters        26            1               True
+'a' * 200                26           26               True
+NUL bytes * 200          26           26               True
+(every block written into the image has alpha >= alpha0 = 0.3)
+
+Complement: alpha(P) = 0.143, alpha(P*) = 0.857, alpha(P) + alpha(P*) = 1.0
+Check on 2000 random blocks: k(S) + k(S*) = 112 and (S*)* = S hold for all
+
+=== Bit planes: pure binary code (PBC) and Gray code (CGC) ===
+
+Example: pixel value 127 = 01111111, in Gray code 01000000; value 128 = 10000000, in Gray code 11000000
+(neighbouring values differ in 8 bits in PBC and in 1 bit in CGC)
+
+Share of noise-like blocks (alpha >= 0.3) in each plane of R, G, B, 3072 blocks per plane:
+plane   PBC share PBC mean a  CGC share CGC mean a
+0          100.0%      0.498     100.0%      0.500
+1          100.0%      0.499     100.0%      0.500
+2          100.0%      0.498      90.1%      0.404
+3           87.9%      0.399      30.4%      0.210
+4           31.4%      0.216      13.8%      0.097
+5           16.9%      0.121      10.3%      0.076
+6            6.5%      0.046       3.9%      0.030
+7            2.6%      0.017       2.6%      0.017
+
+=== Capacity and distortion against the number of bit planes (alpha0 = 0.3, container filled) ===
+
+planes    blocks    noisy      bytes    share   PSNR, dB
+1           3072     3072      24188    12.3%       51.1
+2           6144     6144      48380    24.6%       43.5
+3           9216     9215      72564    36.9%       37.4
+4          12288    11915      93826    47.7%       32.0
+5          15360    12880     101426    51.6%       28.9
+6          18432    13399     105513    53.7%       26.3
+7          21504    13600     107096    54.5%       23.9
+8          24576    13680     107726    54.8%       23.6
+(every extraction verified; the lowest plane is filled first)
+
+=== Distortion against the fill level (alpha0 = 0.3, 4 planes) ===
+
+message                   bytes  blocks   samples      pixels     share  PSNR, dB
+demo message                104      14       461         461      0.7%      74.4
+10% of capacity            9382    1192     37746       35143     53.6%      55.3
+25% of capacity           23456    2980     95533       56669     86.5%      51.3
+50% of capacity           46913    5958    144278       64272     98.1%      43.8
+100% of capacity          93826   11915    182808       65508    100.0%      32.0
+(samples: changed bytes of R, G, B; pixels: pixels with at least one changed component, of 65536)
+
+=== Embedding into Gray code planes (CGC) and pure binary planes (PBC) ===
+
+planes  code     noisy      bytes    share   conjugated   PSNR, dB
+4       PBC      11915      93826    47.7%           20       32.0
+4       CGC       9845      77525    39.4%            9       35.8
+8       PBC      13680     107726    54.8%           15       23.7
+8       CGC      10787      84943    43.2%           18       33.9
+(CGC: image -> Gray code -> embedding -> back to binary; extraction verified)
+
+=== Complexity histogram of a plane: cover and stego (alpha0 = 0.3, 4 planes, full) ===
+
+Noise-like blocks: cover 11915, stego 11915 (the set of used blocks does not change)
+Histogram of alpha, bins of 0.1 (counts over R, G, B):
+                 0.0   0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8   0.9   mean a   std a
+plane 0 cover      0     0     0    56  1401  1573    42     0     0     0    0.498   0.048
+plane 0 stego      0     0     0   767  2175   125     0     5     0     0    0.424   0.042
+plane 3 cover      0    31   341  1070  1264   362     4     0     0     0    0.399   0.082
+plane 3 stego      0    31   341   713  1861   122     0     4     0     0    0.403   0.069
+(plane 0 is filled with the message: the mean of alpha moves from 0.5 to the value typical for ASCII text)
+
+=== Extraction check (hidden: 'Лебедевич Артем, лабораторная работа 4: стеганография, 2026') ===
+
+alpha0 = 0.30, 4 planes (as embedded)    -> Лебедевич Артем, лабораторная работа 4: стеганография, 2026
+alpha0 = 0.32, 4 planes                  -> Лебедевич Артем, лабораторная работа 4: стеганография, 2026
+alpha0 = 0.40, 4 planes                  -> error: Length field = 3898140762 bytes, more than the container holds
+alpha0 = 0.30, 1 plane                   -> Лебедевич Артем, лабораторная работа 4: стеганография, 2026
+container without a message              -> error: Length field = 271084271 bytes, more than the container holds
+
+Self-check: 60 random messages with random alpha0 in {0.2, 0.3, 0.4, 0.5} and 1..8 planes: every message recovered,
+the set of noise-like blocks is the same before and after embedding
+

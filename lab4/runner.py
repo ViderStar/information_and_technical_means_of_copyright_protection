@@ -5,7 +5,7 @@ import textwrap
 import random
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from configs.cfg import SPACES_BASE, STEGO_NAME
 from lab4 import bpcs, cpt, imageio, lsb, samples
@@ -435,3 +435,285 @@ def run_lab4(figures: Optional[Path] = None) -> None:
     _bpcs(photo, figures)
     _cpt(figures)
     _self_check()
+
+
+# ---------------------------------------------------------------------- lab 5
+STRIPES = ["11111111", "00000000"] * 4          # horizontal stripes: alpha = 0.5, but a simple picture
+
+
+def _random_text(rng: random.Random, size: int) -> str:
+    return "".join(rng.choice("abcdefghijklmnopqrstuvwxyz ") for _ in range(size))
+
+
+def _to_cgc(image: Image) -> Image:
+    """Pure binary code -> canonical Gray code of every sample: g = v xor (v >> 1)."""
+    return Image(image.width, image.height, image.channels,
+                 bytearray(v ^ v >> 1 for v in image.data))
+
+
+def _from_cgc(image: Image) -> Image:
+    def decode(g: int) -> int:
+        g ^= g >> 1
+        g ^= g >> 2
+        return g ^ g >> 4
+    return Image(image.width, image.height, image.channels, bytearray(map(decode, image.data)))
+
+
+def _block_image(block: int, factor: int = 16) -> Image:
+    """8x8 bit block as a picture: 1 = black."""
+    bits = [255 - 255 * (block >> (bpcs.SIZE - 1 - i) & 1) for i in range(bpcs.SIZE)]
+    return _scale(Image(bpcs.SIDE, bpcs.SIDE, 1, bytearray(bits)), factor)
+
+
+def _grid(rows: List[List[Image]], gap: int = 6) -> Image:
+    """Gray images in a table, grey gaps in between."""
+    width = max(sum(i.width for i in row) + gap * (len(row) - 1) for row in rows)
+    height = sum(max(i.height for i in row) for row in rows) + gap * (len(rows) - 1)
+    data = bytearray([128]) * (width * height)
+    top = 0
+    for row in rows:
+        left = 0
+        for image in row:
+            for y in range(image.height):
+                start = (top + y) * width + left
+                data[start:start + image.width] = image.data[y * image.width:(y + 1) * image.width]
+            left += image.width + gap
+        top += max(i.height for i in row) + gap
+    return Image(width, height, 1, data)
+
+
+def _plane_stats(image: Image, alpha0: float) -> List[Tuple[int, int, float]]:
+    """Per bit plane: (blocks, noise-like blocks, mean alpha) over all colour channels."""
+    total, noisy, alphas = [0] * 8, [0] * 8, [0.0] * 8
+    for place in bpcs._places(image, 8):
+        a = bpcs.alpha(bpcs.read_block(image, place))
+        total[place.plane] += 1
+        noisy[place.plane] += a >= alpha0
+        alphas[place.plane] += a
+    return [(total[p], noisy[p], alphas[p] / total[p]) for p in range(8)]
+
+
+def _noise_map(image: Image, plane: int, alpha0: float) -> Image:
+    """Red channel, one plane: white pixel = noise-like block, black = informative."""
+    w, h = image.width // bpcs.SIDE, image.height // bpcs.SIDE
+    data = bytearray()
+    for by in range(h):
+        for bx in range(w):
+            block = bpcs.read_block(image, bpcs.Place(plane, 0, by * bpcs.SIDE, bx * bpcs.SIDE))
+            data.append(255 if bpcs.alpha(block) >= alpha0 else 0)
+    return _scale(Image(w, h, 1, data), 4)
+
+
+def _lab5_border() -> None:
+    logger.info("=== Block complexity by hand (8x8, max(B-W) = 2*8*7 = 112) ===\n")
+    examples = [("W (white)", ["00000000"] * 8), ("stripes", STRIPES),
+                ("P (square)", P_EXAMPLE), ("WC (chessboard)", bpcs.to_rows(bpcs.WC))]
+    logger.info("%-16s %6s %6s %5s %8s %4s %8s", "block", "k_row", "k_col", "k", "alpha", "m", "beta")
+    for name, rows in examples:
+        k_row = sum(a != b for row in rows for a, b in zip(row, row[1:]))
+        k_col = sum(a != b for up, down in zip(rows, rows[1:]) for a, b in zip(up, down))
+        block = bpcs.from_rows(rows)
+        assert k_row + k_col == bpcs.border(block)
+        logger.info("%-16s %6d %6d %5d %8.3f %4d %8.4f", name, k_row, k_col, k_row + k_col,
+                    bpcs.alpha(block), bpcs.regions(block), bpcs.beta(block))
+    logger.info("(k_row: black-white changes between horizontal neighbours, k_col: between vertical)\n")
+
+
+def _lab5_planes(photo: Image, figures: Optional[Path]) -> None:
+    logger.info("=== Bit planes: pure binary code (PBC) and Gray code (CGC) ===\n")
+    cgc = _to_cgc(photo)
+    assert _from_cgc(cgc).data == photo.data
+    logger.info("Example: pixel value 127 = %s, in Gray code %s; value 128 = %s, in Gray code %s",
+                format(127, "08b"), format(127 ^ 127 >> 1, "08b"),
+                format(128, "08b"), format(128 ^ 128 >> 1, "08b"))
+    logger.info("(neighbouring values differ in 8 bits in PBC and in 1 bit in CGC)\n")
+    logger.info("Share of noise-like blocks (alpha >= 0.3) in each plane of R, G, B, %d blocks per plane:",
+                3 * (photo.width // 8) * (photo.height // 8))
+    logger.info("%-6s %10s %10s %10s %10s", "plane", "PBC share", "PBC mean a", "CGC share", "CGC mean a")
+    for plane, (pbc, gray) in enumerate(zip(_plane_stats(photo, 0.3), _plane_stats(cgc, 0.3))):
+        logger.info("%-6d %9.1f%% %10.3f %9.1f%% %10.3f", plane, 100 * pbc[1] / pbc[0], pbc[2],
+                    100 * gray[1] / gray[0], gray[2])
+    logger.info("")
+    if figures:
+        shown = (7, 5, 3, 1, 0)
+        imageio.save(_grid([[lsb.bit_plane(photo, p) for p in shown],
+                            [lsb.bit_plane(cgc, p) for p in shown]]), figures / "bpcs_planes.png")
+        imageio.save(_grid([[_noise_map(photo, p, 0.3) for p in (7, 6, 5, 4, 3, 2, 1, 0)]]),
+                     figures / "bpcs_map.png")
+
+
+def _lab5_conjugation(figures: Optional[Path]) -> None:
+    logger.info("=== Conjugation of simple message blocks ===\n")
+    alpha0 = 0.3
+    rng = random.Random(8)
+    messages = [("text, 200 letters", _random_text(rng, 200)), ("'a' * 200", "a" * 200),
+                ("NUL bytes * 200", "\x00" * 200)]
+    logger.info("%-18s %8s %12s %18s", "message", "blocks", "conjugated", "extracted equal")
+    photo = samples.photo()
+    for name, message in messages:
+        blocks = bpcs.message_blocks(message, alpha0)
+        stego, stats = bpcs.embed(photo, message, alpha0)
+        same = bpcs.extract(stego, alpha0) == message
+        assert same and all(bpcs.alpha(b) >= alpha0 for b, _ in blocks)
+        logger.info("%-18s %8d %12d %18s", name, len(blocks), sum(c for _, c in blocks), same)
+    logger.info("(every block written into the image has alpha >= alpha0 = %.1f)\n", alpha0)
+
+    p = bpcs.from_rows(P_EXAMPLE)
+    logger.info("Complement: alpha(P) = %.3f, alpha(P*) = %.3f, "
+                "alpha(P) + alpha(P*) = %.1f", bpcs.alpha(p), bpcs.alpha(bpcs.conjugate(p)),
+                bpcs.alpha(p) + bpcs.alpha(bpcs.conjugate(p)))
+    rng = random.Random(9)
+    checked = 0
+    for _ in range(2000):
+        block = rng.getrandbits(64)
+        assert bpcs.border(block) + bpcs.border(bpcs.conjugate(block)) == bpcs.MAX_BORDER
+        assert bpcs.conjugate(bpcs.conjugate(block)) == block
+        checked += 1
+    logger.info("Check on %d random blocks: k(S) + k(S*) = 112 and (S*)* = S hold for all\n", checked)
+    if figures:
+        star = bpcs.conjugate(p)
+        imageio.save(_grid([[_block_image(p), _block_image(bpcs.BC), _block_image(star)]], 16),
+                     figures / "bpcs_conj.png")
+
+
+def _lab5_planes_capacity(photo: Image) -> None:
+    logger.info("=== Capacity and distortion against the number of bit planes (alpha0 = 0.3, container filled) ===\n")
+    logger.info("%-7s %8s %8s %10s %8s %10s", "planes", "blocks", "noisy", "bytes", "share", "PSNR, dB")
+    rng = random.Random(5)
+    for planes in range(1, 9):
+        noisy, room = bpcs.capacity(photo, 0.3, planes)
+        message = _random_text(rng, room)
+        stego, stats = bpcs.embed(photo, message, 0.3, planes)
+        assert bpcs.extract(stego, 0.3, planes) == message
+        logger.info("%-7d %8d %8d %10d %7.1f%% %10.1f", planes, stats.blocks, noisy, room,
+                    100 * room / len(photo.data), lsb.psnr(photo, stego))
+    logger.info("(every extraction verified; the lowest plane is filled first)\n")
+
+
+def _lab5_distortion(photo: Image, figures: Optional[Path]) -> None:
+    logger.info("=== Distortion against the fill level (alpha0 = 0.3, 4 planes) ===\n")
+    _, room = bpcs.capacity(photo, 0.3, 4)
+    pixels = photo.width * photo.height
+    logger.info("%-22s %8s %7s %9s %11s %9s %9s", "message", "bytes", "blocks", "samples",
+                "pixels", "share", "PSNR, dB")
+    rng = random.Random(6)
+    cases = [(DEMO_MESSAGE, len(DEMO_MESSAGE.encode()))] + [
+        (None, int(room * fraction)) for fraction in (0.1, 0.25, 0.5, 1.0)]
+    diffs = {}
+    for message, size in cases:
+        text = message if message is not None else _random_text(rng, size)
+        stego, stats = bpcs.embed(photo, text, 0.3, 4)
+        assert bpcs.extract(stego, 0.3, 4) == text
+        diff = lsb.difference(photo, stego)
+        pixel_count = sum(v == 255 for v in diff.data)
+        label = "demo message" if message else "%d%% of capacity" % round(100 * size / room)
+        logger.info("%-22s %8d %7d %9d %11d %8.1f%% %9.1f", label, size, stats.used,
+                    lsb.changed_samples(photo, stego), pixel_count, 100 * pixel_count / pixels,
+                    lsb.psnr(photo, stego))
+        diffs[label] = diff
+    logger.info("(samples: changed bytes of R, G, B; pixels: pixels with at least one changed "
+                "component, of %d)\n", pixels)
+    if figures:
+        imageio.save(_grid([[diffs["25% of capacity"], diffs["100% of capacity"]]]),
+                     figures / "bpcs_diff.png")
+
+
+def _lab5_gray(photo: Image) -> None:
+    logger.info("=== Embedding into Gray code planes (CGC) and pure binary planes (PBC) ===\n")
+    cgc = _to_cgc(photo)
+    logger.info("%-7s %-5s %8s %10s %8s %12s %10s", "planes", "code", "noisy", "bytes", "share",
+                "conjugated", "PSNR, dB")
+    rng = random.Random(5)
+    for planes in (4, 8):
+        for name, cover in (("PBC", photo), ("CGC", cgc)):
+            noisy, room = bpcs.capacity(cover, 0.3, planes)
+            message = _random_text(rng, room)
+            stego, stats = bpcs.embed(cover, message, 0.3, planes)
+            result = _from_cgc(stego) if cover is cgc else stego
+            received = bpcs.extract(_to_cgc(result) if cover is cgc else result, 0.3, planes)
+            assert received == message
+            logger.info("%-7d %-5s %8d %10d %7.1f%% %12d %10.1f", planes, name, noisy, room,
+                        100 * room / len(photo.data), stats.conjugated, lsb.psnr(photo, result))
+    logger.info("(CGC: image -> Gray code -> embedding -> back to binary; extraction verified)\n")
+
+
+def _histogram(image: Image, plane: int, bins: int = 10) -> Tuple[List[int], float, float]:
+    """Counts of alpha in bins, mean and standard deviation of alpha in one plane."""
+    counts, values = [0] * bins, []
+    for place in bpcs._places(image, plane + 1):
+        if place.plane == plane:
+            a = bpcs.alpha(bpcs.read_block(image, place))
+            counts[min(int(a * bins), bins - 1)] += 1
+            values.append(a)
+    mean = sum(values) / len(values)
+    return counts, mean, (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+
+
+def _lab5_steganalysis(photo: Image) -> None:
+    logger.info("=== Complexity histogram of a plane: cover and stego (alpha0 = 0.3, 4 planes, full) ===\n")
+    _, room = bpcs.capacity(photo, 0.3, 4)
+    stego, _ = bpcs.embed(photo, _random_text(random.Random(5), room), 0.3, 4)
+    logger.info("Noise-like blocks: cover %d, stego %d (the set of used blocks does not change)",
+                bpcs.capacity(photo, 0.3, 4)[0], bpcs.capacity(stego, 0.3, 4)[0])
+    logger.info("Histogram of alpha, bins of 0.1 (counts over R, G, B):")
+    logger.info("%-14s %s %8s %7s", "", " ".join("%5.1f" % (i / 10) for i in range(10)), "mean a", "std a")
+    for plane in (0, 3):
+        for name, image in (("cover", photo), ("stego", stego)):
+            counts, mean, std = _histogram(image, plane)
+            logger.info("plane %d %-6s %s %8.3f %7.3f", plane, name,
+                        " ".join("%5d" % c for c in counts), mean, std)
+    logger.info("(plane 0 is filled with the message: the mean of alpha moves from 0.5 to the value "
+                "typical for ASCII text)\n")
+
+
+def _lab5_extraction(photo: Image) -> None:
+    logger.info("=== Extraction check (hidden: %r) ===\n", DEMO_MESSAGE)
+    stego, _ = bpcs.embed(photo, DEMO_MESSAGE, 0.3, 4)
+    attempts = [("alpha0 = 0.30, 4 planes (as embedded)", stego, 0.3, 4),
+                ("alpha0 = 0.32, 4 planes", stego, 0.32, 4),
+                ("alpha0 = 0.40, 4 planes", stego, 0.4, 4),
+                ("alpha0 = 0.30, 1 plane", stego, 0.3, 1),
+                ("container without a message", photo, 0.3, 4)]
+    for name, image, alpha0, planes in attempts:
+        try:
+            result = bpcs.extract(image, alpha0, planes)
+            logger.info("%-40s -> %s", name, result if result == DEMO_MESSAGE else repr(result[:40]))
+        except ValueError as error:
+            logger.info("%-40s -> error: %s", name, str(error).split(":")[0])
+    logger.info("")
+
+
+def _lab5_self_check() -> None:
+    rng = random.Random(21)
+    photo = samples.photo(64, 64, seed=3)
+    count = 0
+    for _ in range(60):
+        message = _random_text(rng, rng.randrange(1, 40))
+        alpha0 = rng.choice([0.2, 0.3, 0.4, 0.5])
+        planes = rng.randrange(1, 9)
+        stego, _ = bpcs.embed(photo, message, alpha0, planes)
+        assert bpcs.extract(stego, alpha0, planes) == message
+        assert bpcs.capacity(stego, alpha0, planes) == bpcs.capacity(photo, alpha0, planes)
+        count += 1
+    logger.info("Self-check: %d random messages with random alpha0 in {0.2, 0.3, 0.4, 0.5} and 1..8 planes: "
+                "every message recovered,\nthe set of noise-like blocks is the same before and after embedding\n",
+                count)
+
+
+def run_lab5(figures: Optional[Path] = None) -> None:
+    logger.info("=== Lab 5: BPCS steganography ===\n")
+    if figures:
+        figures.mkdir(parents=True, exist_ok=True)
+    photo = samples.photo()
+    if figures:
+        imageio.save(photo, figures / "photo.png")
+    _lab5_border()
+    _bpcs(photo, figures)
+    _lab5_conjugation(figures)
+    _lab5_planes(photo, figures)
+    _lab5_planes_capacity(photo)
+    _lab5_distortion(photo, figures)
+    _lab5_gray(photo)
+    _lab5_steganalysis(photo)
+    _lab5_extraction(photo)
+    _lab5_self_check()

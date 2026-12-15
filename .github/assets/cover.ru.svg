@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="360" viewBox="0 0 1300 360" role="img" aria-labelledby="h d">
+  <title id="h">Защита авторского права - БГУИР</title>
+  <desc id="d">Цифровая подпись RSA слова БГУИР: хеш m = 93, подпись S = 206; изменённое слово БРУИР даёт хеш 123, и проверка не проходит.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="0.6">
+      <stop stop-color="#07131a"/>
+      <stop offset="1" stop-color="#0d2230"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="76%" cy="32%" r="55%">
+      <stop stop-color="#1f6b5f" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#0d2230" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" x2="1">
+      <stop stop-color="#51e0c6"/>
+      <stop offset=".5" stop-color="#7fd0ff"/>
+      <stop offset="1" stop-color="#ffd27d"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#a9d6e5" opacity=".15"/>
+    </pattern>
+    <marker id="arw" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#8fb7c6"/>
+    </marker>
+  </defs>
+
+  <rect width="1300" height="360" rx="22" fill="url(#paper)"/>
+  <rect width="1300" height="360" rx="22" fill="url(#glow)"/>
+  <rect x="648" y="12" width="640" height="336" rx="16" fill="url(#grid)"/>
+
+  <g transform="translate(57 44)">
+    <path d="M0 26 11 0h9L9 26Z" fill="#51e0c6"/>
+    <path d="M14 26 25 0h9L23 26Z" fill="#7fd0ff"/>
+    <path d="M28 26 39 0h9L37 26Z" fill="#ffd27d"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="125" y="66" font-size="21" font-weight="bold" letter-spacing="3" fill="#bcd6e2">БГУИР · ИТСЗАП · 2026</text>
+    <g fill="#f3f9ff" font-weight="bold" letter-spacing="-1.5">
+      <text x="55" y="158" font-size="70">Защита</text>
+      <text x="55" y="232" font-size="70" textLength="560" lengthAdjust="spacingAndGlyphs">авторского права</text>
+    </g>
+    <text x="57" y="306" font-size="22" textLength="572" lengthAdjust="spacingAndGlyphs" fill="#b4cad6">Криптография · Стеганография · Обфускация</text>
+  </g>
+
+  <g font-family="Menlo, Consolas, monospace">
+    <g fill="none" stroke="#8fb7c6" opacity=".9" stroke-width="2" marker-end="url(#arw)">
+      <path d="M812 120H872"/>
+      <path d="M980 120H1066"/>
+      <path d="M812 246H872"/>
+    </g>
+    <g fill="#9fc3d1" font-size="15" text-anchor="middle">
+      <text x="842" y="110">h</text>
+      <text x="1023" y="110">^d mod r</text>
+      <text x="842" y="236">h</text>
+    </g>
+    <g text-anchor="middle">
+      <rect x="690" y="98" width="122" height="44" rx="9" fill="#10313b" stroke="#51e0c6" stroke-width="1.5"/>
+      <text x="751" y="126" font-size="18" fill="#dff6f0">M = БГУИР</text>
+      <rect x="874" y="98" width="106" height="44" rx="9" fill="#10313b" stroke="#7fd0ff" stroke-width="1.5"/>
+      <text x="927" y="126" font-size="18" fill="#e4f2ff">m = 93</text>
+      <rect x="1068" y="94" width="150" height="52" rx="10" fill="#17323a" stroke="#ffd27d" stroke-width="2"/>
+      <text x="1143" y="118" font-size="13" fill="#ffd27d">sign</text>
+      <text x="1143" y="137" font-size="19" fill="#fff0cf" font-weight="bold">S = 206</text>
+    </g>
+    <g text-anchor="middle">
+      <rect x="690" y="224" width="122" height="44" rx="9" fill="#120f12" stroke="#e6798a" stroke-width="1.5"/>
+      <text x="751" y="252" font-size="18" fill="#ffd9df">M' = БРУИР</text>
+      <rect x="874" y="224" width="200" height="44" rx="9" fill="#120f12" stroke="#e6798a" stroke-width="1.5"/>
+      <text x="974" y="252" font-size="17" fill="#ffd9df">123 &#8800; 93  &#10007;</text>
+    </g>
+    <text x="690" y="304" font-size="14" fill="#8ba7b4">одна буква ломает подпись</text>
+  </g>
+</svg>
